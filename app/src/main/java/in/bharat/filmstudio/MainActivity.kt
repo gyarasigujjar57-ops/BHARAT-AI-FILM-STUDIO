@@ -1,4 +1,4 @@
-package in.bharat.filmstudio
+package com.bharat.filmstudio
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
