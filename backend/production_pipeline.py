@@ -1,8 +1,4 @@
-"""Single-project production orchestration for BHARAT AI FILM STUDIO.
-
-This module defines one end-to-end job graph. It does not claim to render media:
-rendering only becomes available when a compatible GPU worker is connected.
-"""
+"""Single-project production orchestration for BHARAT AI FILM STUDIO."""
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
@@ -33,7 +29,6 @@ class Stage:
     message: str = "इस चरण के लिए worker की प्रतीक्षा है।"
 
 def make_pipeline(target_minutes: int) -> dict[str, Any]:
-    # Planning estimate only; it is not a promise of generation speed.
     estimated_clips = ceil(target_minutes * 60 / 5)
     stages = [asdict(Stage(key, label, worker_type)) for key, label, worker_type in PIPELINE]
     return {
@@ -42,7 +37,7 @@ def make_pipeline(target_minutes: int) -> dict[str, Any]:
         "planning_clip_count_at_5_seconds": estimated_clips,
         "stages": stages,
         "overall_status": "waiting_for_gpu_workers",
-        "note": "यह एकीकृत pipeline plan है। वास्तविक generation के लिए compatible GPU workers और model weights जरूरी हैं।",
+        "note": "GPU workers और model weights के बिना वास्तविक generation नहीं चलेगा।",
     }
 
 def worker_coverage(workers: dict[str, dict]) -> dict[str, list[str]]:
@@ -50,7 +45,10 @@ def worker_coverage(workers: dict[str, dict]) -> dict[str, list[str]]:
     for worker in workers.values():
         available.update(worker.get("capabilities", []))
     required = {kind for _, _, kind in PIPELINE}
+    # A monolithic local engine (AI Video Studio) can run the complete film
+    # internally, so it replaces the individual stage-worker set.
+    full_film_ready = "full_film" in available
     return {
         "available_capabilities": sorted(available),
-        "missing_capabilities": sorted(required - available),
+        "missing_capabilities": [] if full_film_ready else sorted(required - available),
     }
