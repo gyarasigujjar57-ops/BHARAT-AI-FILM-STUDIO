@@ -44,7 +44,8 @@ STAGE_CAPABILITY = {
     "assembly": "editor", "quality_check": "quality", "final_export": "editor",
 }
 
-\ndef _prompt_text(payload: dict) -> str:
+
+def _prompt_text(payload: dict) -> str:
     scene = payload.get("scene", {})
     return chr(10).join([
         str(payload.get("script", "")),
