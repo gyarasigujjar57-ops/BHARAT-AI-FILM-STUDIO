@@ -98,7 +98,29 @@ fun FilmStudioScreen() {
                     Text("Production स्थिति", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(status)
-                    if (jobId.isNotBlank()) Text("Job ID: $jobId", color = Color(0xFF173B68))
+                    if (jobId.isNotBlank()) {
+                Text("Job ID: $jobId", color = Color(0xFF173B68))
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    scope.launch {
+                        busy = true
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val req = Request.Builder().url(backend.trimEnd('/') + "/v1/jobs/" + jobId).get().build()
+                                http.newCall(req).execute().use { response ->
+                                    val body = response.body?.string().orEmpty()
+                                    if (!response.isSuccessful) error("HTTP ${response.code}: $body")
+                                    JSONObject(body)
+                                }
+                            }
+                        }
+                        result.onSuccess {
+                            status = it.optString("status") + " • " + it.optString("message")
+                        }.onFailure { status = "Status nahi mila: ${it.message}" }
+                        busy = false
+                    }
+                }, enabled = !busy) { Text("स्थिति अपडेट करें") }
+            }
                 }
             }
             Spacer(Modifier.height(16.dp))
