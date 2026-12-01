@@ -4,10 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "in.bharat.filmstudio"
+    namespace = "com.bharat.filmstudio"
     compileSdk = 35
     defaultConfig {
-        applicationId = "in.bharat.filmstudio"
+        applicationId = "com.bharat.filmstudio"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
