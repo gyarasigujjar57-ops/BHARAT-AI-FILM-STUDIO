@@ -1,13 +1,15 @@
-"""BHARAT AI FILM STUDIO API starter.
-This API validates and records production requests. It does not pretend to generate
-video until a real GPU worker adapter is installed and registered.
+"""BHARAT AI FILM STUDIO unified production API.
+
+One project/job controls the full pipeline. Actual media generation requires
+compatible GPU workers; the API never marks a film complete without outputs.
 """
 from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+from production_pipeline import make_pipeline, worker_coverage
 
-app = FastAPI(title="BHARAT AI FILM STUDIO API", version="0.1.0")
+app = FastAPI(title="BHARAT AI FILM STUDIO", version="0.2.0")
 JOBS: dict[str, dict] = {}
 WORKERS: dict[str, dict] = {}
 
@@ -17,48 +19,83 @@ class JobRequest(BaseModel):
     target_minutes: int = Field(default=20, ge=1, le=120)
     style: str = "live_action"
     language: str = "hi"
+    character_notes: str = Field(default="", max_length=20_000)
+    visual_notes: str = Field(default="", max_length=20_000)
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "bharat-film-studio-api", "gpu_workers": len(WORKERS)}
+    return {"ok": True, "service": "bharat-ai-film-studio", "registered_workers": len(WORKERS)}
 
 @app.get("/v1/capabilities")
 def capabilities():
+    coverage = worker_coverage(WORKERS)
     return {
-        "video_generation_ready": bool(WORKERS),
+        "single_app": True,
+        "integrated_pipeline": True,
+        "video_generation_ready": not coverage["missing_capabilities"],
         "registered_workers": list(WORKERS.keys()),
-        "supported_target_minutes": [5, 10, 20, 60],
-        "note": "No generation provider is active until a real worker registers."
+        **coverage,
+        "pipeline_stages": 11,
+        "note": "Code integration does not provide GPU compute or model weights. Readiness requires all worker capabilities."
     }
 
 @app.post("/v1/workers/register")
 def register_worker(payload: dict):
     name = str(payload.get("name", "")).strip()
     endpoint = str(payload.get("endpoint", "")).strip()
+    capabilities = payload.get("capabilities", [])
     if not name or not endpoint.startswith("https://"):
         raise HTTPException(400, "Worker name and HTTPS endpoint are required")
-    WORKERS[name] = {"endpoint": endpoint, "registered_at": datetime.now(timezone.utc).isoformat()}
-    return {"registered": True, "name": name}
+    if not isinstance(capabilities, list) or not capabilities or not all(isinstance(x, str) for x in capabilities):
+        raise HTTPException(400, "Worker capabilities must be a non-empty string array")
+    WORKERS[name] = {
+        "endpoint": endpoint,
+        "capabilities": sorted(set(capabilities)),
+        "registered_at": datetime.now(timezone.utc).isoformat()
+    }
+    return {"registered": True, "name": name, "capabilities": WORKERS[name]["capabilities"]}
 
 @app.post("/v1/jobs", status_code=202)
 def create_job(request: JobRequest):
     job_id = str(uuid4())
-    ready = bool(WORKERS)
+    pipeline = make_pipeline(request.target_minutes)
+    coverage = worker_coverage(WORKERS)
+    ready = not coverage["missing_capabilities"]
     JOBS[job_id] = {
-        "job_id": job_id, "title": request.title, "target_minutes": request.target_minutes,
-        "style": request.style, "language": request.language,
-        "status": "waiting_for_gpu_worker" if not ready else "queued",
-        "progress": 0, "created_at": datetime.now(timezone.utc).isoformat(),
-        "message": "Request saved. No GPU worker is registered yet." if not ready else "Queued for registered worker."
+        "job_id": job_id,
+        "title": request.title,
+        "target_minutes": request.target_minutes,
+        "style": request.style,
+        "language": request.language,
+        "script": request.script,
+        "character_notes": request.character_notes,
+        "visual_notes": request.visual_notes,
+        "status": "queued" if ready else "waiting_for_gpu_workers",
+        "progress": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "message": "एकीकृत प्रोडक्शन जॉब बन गया।" if ready else "एकीकृत प्रोडक्शन प्लान बन गया; generation के लिए GPU worker capabilities अभी उपलब्ध नहीं हैं।",
+        "pipeline": pipeline,
+        "worker_coverage": coverage,
     }
-    return JOBS[job_id]
+    return {k: v for k, v in JOBS[job_id].items() if k != "script"}
 
 @app.get("/v1/jobs/{job_id}")
 def get_job(job_id: str):
     if job_id not in JOBS:
         raise HTTPException(404, "Job not found")
-    return JOBS[job_id]
+    job = JOBS[job_id]
+    return {k: v for k, v in job.items() if k not in ("script", "character_notes", "visual_notes")}
+
+@app.get("/v1/jobs/{job_id}/pipeline")
+def get_job_pipeline(job_id: str):
+    if job_id not in JOBS:
+        raise HTTPException(404, "Job not found")
+    job = JOBS[job_id]
+    return {"job_id": job_id, **job["pipeline"], "worker_coverage": job["worker_coverage"]}
 
 @app.get("/v1/jobs")
 def list_jobs():
-    return list(JOBS.values())
+    return [
+        {"job_id": j["job_id"], "title": j["title"], "status": j["status"], "progress": j["progress"]}
+        for j in JOBS.values()
+    ]
