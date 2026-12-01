@@ -1,7 +1,5 @@
 import unittest
-
 from production_pipeline import make_pipeline, worker_coverage
-
 
 class ProductionPipelineTests(unittest.TestCase):
     def test_single_job_contains_all_production_stages(self):
@@ -16,11 +14,17 @@ class ProductionPipelineTests(unittest.TestCase):
         self.assertIn("video", coverage["missing_capabilities"])
         self.assertIn("editor", coverage["missing_capabilities"])
 
-    def test_all_capabilities_satisfy_coverage(self):
-        workers = {"full-stack-test-worker": {"capabilities": ["director", "continuity", "image", "video", "audio", "lipsync", "editor", "quality"]}}
+    def test_all_stage_capabilities_satisfy_coverage(self):
+        workers = {"stage-worker": {"capabilities": [
+            "director", "continuity", "image", "video", "audio",
+            "lipsync", "editor", "quality"]}}
+        self.assertEqual(worker_coverage(workers)["missing_capabilities"], [])
+
+    def test_single_local_full_film_engine_satisfies_coverage(self):
+        workers = {"local-engine": {"capabilities": ["full_film"]}}
         coverage = worker_coverage(workers)
         self.assertEqual(coverage["missing_capabilities"], [])
-
+        self.assertIn("full_film", coverage["available_capabilities"])
 
 if __name__ == "__main__":
     unittest.main()
