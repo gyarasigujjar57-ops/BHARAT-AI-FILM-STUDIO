@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from production_pipeline import make_pipeline, worker_coverage\nfrom orchestrator import run_job
+from production_pipeline import make_pipeline, worker_coverage
+from orchestrator import run_job
 
 app = FastAPI(title="BHARAT AI FILM STUDIO", version="0.2.0")
 JOBS: dict[str, dict] = {}
@@ -77,7 +78,9 @@ def create_job(request: JobRequest, background_tasks: BackgroundTasks):
         "pipeline": pipeline,
         "worker_coverage": coverage,
     }
-    if ready:\n        background_tasks.add_task(run_job, job_id, JOBS, WORKERS)\n    return {k: v for k, v in JOBS[job_id].items() if k not in ("script", "character_notes", "visual_notes")}
+    if ready:
+        background_tasks.add_task(run_job, job_id, JOBS, WORKERS)
+    return {k: v for k, v in JOBS[job_id].items() if k not in ("script", "character_notes", "visual_notes")}
 
 @app.get("/v1/jobs/{job_id}")
 def get_job(job_id: str):
