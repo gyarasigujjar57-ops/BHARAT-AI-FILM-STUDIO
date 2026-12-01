@@ -1,0 +1,3 @@
+[submodule "vendor/ai-video-studio"]
+	path = vendor/ai-video-studio
+	url = https://github.com/06pratyush/ai-video-pipeline.git
