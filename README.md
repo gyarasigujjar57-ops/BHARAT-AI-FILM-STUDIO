@@ -33,12 +33,12 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 API docs are available at `/docs`. Deploy behind HTTPS before connecting the Android app.
 
-## Honest implementation status
+## Worker deployment\n\nSee [backend/WORKER_PROTOCOL.md](backend/WORKER_PROTOCOL.md) for the worker contract and ComfyUI adapter. The backend now dispatches one integrated job through registered workers, retries failed calls, and runs scene video tasks concurrently with a configurable limit. A final job is marked completed only when the editor returns a final video URL.\n\nRun the main API with `uvicorn main:app --host 0.0.0.0 --port 8000` from `backend/`. Run a ComfyUI adapter beside a GPU-backed ComfyUI instance with `uvicorn comfyui_worker:app --host 0.0.0.0 --port 9000` after configuring API-format workflow templates.\n\n## Honest implementation status
 
 - **Integrated app/job design:** present in this repository.
 - **Pipeline orchestration graph:** present; exposes all major production stages as one job.
 - **Actual AI video/audio generation:** not connected yet. A GPU worker must implement the worker contract and provide licensed model weights.
-- **Parallel scene execution, real retries, persistent storage, user accounts, downloadable finished film:** not yet implemented.
+- **Parallel scene dispatch and retry orchestration:** implemented in backend code, but not yet validated against a live GPU worker.\n- **Persistent storage, user accounts, worker authentication, and a hosted download service:** not yet implemented. The editor must provide a durable HTTPS video URL.
 - **Free GPU availability:** not guaranteed by GitHub or public APIs.
 
 The requested 20-minute film in two hours for ₹0 remains a target, not a verified capability. A single APK does not mean all model weights and GPU compute can run inside an ordinary Android phone. The app can stay unified while backend workers run the heavy models.
