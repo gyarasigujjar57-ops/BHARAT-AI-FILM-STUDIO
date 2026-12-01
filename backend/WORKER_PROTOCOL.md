@@ -1,53 +1,28 @@
-# BHARAT AI FILM STUDIO — Worker Protocol v1
+# BHARAT AI FILM STUDIO — Worker Protocol
 
-The Android app remains one APK. Workers are backend services, not separate user-facing apps. A GPU machine can host ComfyUI plus this adapter; multiple machines can register different capability sets.
+The Android app remains one APK. Heavy AI models run on a GPU host, not inside the APK.
 
-## Required backend capabilities
+## Preferred no-provider-key mode: full_film
 
-The pipeline uses these exact capability names:
+The repository includes the AI Video Studio source as a pinned Git submodule at `vendor/ai-video-studio`. Run its local FastAPI engine on the GPU host, then run `local_engine_worker.py` beside it. The bridge exposes `POST /v1/execute` and advertises the single capability `full_film`; the main orchestrator then delegates one complete film job to it instead of expecting eight separately hosted workers.
 
-- `director`: analyse script and return a structured scene plan.
-- `continuity`: create a character/location/wardrobe continuity bible.
-- `image`: generate reference frames and keyframes.
-- `video`: render each scene. The orchestrator dispatches scene jobs concurrently, bounded by `MAX_SCENE_CONCURRENCY`.
-- `audio`: dialogue, voice and sound design.
-- `lipsync`: align generated dialogue audio to character video.
-- `editor`: assemble, mix and export the final film.
-- `quality`: inspect scenes and continuity.
+Configure:
+- `AI_VIDEO_STUDIO_URL=http://127.0.0.1:7860`
+- `BHARAT_WORKER_PUBLIC_URL=https://YOUR-WORKER-HOST`
+- `BHARAT_WORKER_NAME=bharat-local-video-studio`
 
-A worker registers with `POST /v1/workers/register`:
+Register the HTTPS worker endpoint at the main API's `/v1/workers/register` with capability `["full_film"]` and header `X-Worker-Registration-Token`. The main API must have `WORKER_REGISTRATION_TOKEN` set. This registration token protects the worker control plane; it is not an AI provider API key.
 
-```json
-{
-  "name": "gpu-video-01",
-  "endpoint": "https://worker.example.net",
-  "capabilities": ["video"]
-}
-```
+## Stage-worker mode
 
-Set WORKER_REGISTRATION_TOKEN on the main API and send it as X-Worker-Registration-Token when registering a worker. The endpoint must implement `POST /v1/execute`. Requests include `protocol=bharat-film-worker-v1`, `job_id`, `project`, `stage`, and stage inputs. Return JSON such as:
+Alternatively, workers may implement the individual capabilities:
+`director`, `continuity`, `image`, `video`, `audio`, `lipsync`, `editor`, and `quality`.
+They receive `POST /v1/execute` and must return JSON. The final editor must return a durable HTTPS `video_url` or `artifact_url`.
 
-```json
-{"ok": true, "asset_url": "https://files.example.net/scene-001.mp4", "metadata": {}}
-```
+## Security and operational limits
 
-Return `{"ok": false, "error": "..." }` for a failed task. The orchestrator retries each task up to `WORKER_MAX_ATTEMPTS` and runs scene renders in parallel up to `MAX_SCENE_CONCURRENCY`.
-
-## ComfyUI adapter
-
-Run `python -m pip install -r requirements.txt`, then set:
-
-- `COMFYUI_URL`: ComfyUI server URL reachable from the adapter.
-- `BHARAT_WORKFLOW_DIR`: directory containing exported ComfyUI API-format workflow JSON files.
-- `BHARAT_CAPABILITY_WORKFLOWS`: JSON object mapping pipeline stage names to workflow filenames, for example `{"video_generation":"wan_video_api.json","keyframes":"image_api.json"}`.
-- `BHARAT_WORKER_NAME`: unique worker name.
-
-The API workflow templates can use these text placeholders: `__BHARAT_PROMPT__`, `__BHARAT_SCENE__`, `__BHARAT_JOB_ID__`, `__BHARAT_SCENE_INDEX__`, and `__BHARAT_NEGATIVE_PROMPT__`. Put placeholders in the appropriate text input nodes when exporting the workflow in ComfyUI API format.
-
-Start with `uvicorn comfyui_worker:app --host 0.0.0.0 --port 9000`. Register the HTTPS reverse-proxy URL with the main backend. Configure only capabilities for which valid model workflows and model weights are installed.
-
-## Important limitations
-
-This adapter submits workflows to ComfyUI; it does not download models, create workflow graphs, supply GPU compute, or guarantee a particular rendering speed. The workflow JSON must match installed ComfyUI nodes and model versions. Use separate GPU hosts for parallel scene rendering. Keep worker endpoints private behind HTTPS and firewall rules. Do not expose ComfyUI's port directly to the public internet.
-
-The final `editor` worker must return a durable `video_url` or `artifact_url`. A completed ComfyUI prompt alone is not proof that a finished film is available.
+- Keep the AI Video Studio engine port 7860 private; do not expose it directly to the public internet.
+- Expose only the worker behind HTTPS and firewall restrictions.
+- Local models require model downloads, disk, RAM, GPU, electricity and time.
+- No provider API key is required by the local bridge. No free GPU compute is supplied by this repository.
+- The worker's render is not verified until tested on the actual GPU host.
