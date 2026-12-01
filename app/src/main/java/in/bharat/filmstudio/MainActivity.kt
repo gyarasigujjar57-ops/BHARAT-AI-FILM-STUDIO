@@ -41,6 +41,8 @@ fun FilmStudioScreen() {
     var backend by remember { mutableStateOf("https://YOUR-BACKEND.example.com") }
     var script by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("मेरी पहली फिल्म") }
+    var characterNotes by remember { mutableStateOf("") }
+    var visualNotes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Backend address सेट करें।") }
     var busy by remember { mutableStateOf(false) }
     var jobId by remember { mutableStateOf("") }
@@ -64,6 +66,12 @@ fun FilmStudioScreen() {
             Text("पूरी स्क्रिप्ट या कहानी", fontWeight = FontWeight.SemiBold)
             OutlinedTextField(value = script, onValueChange = { script = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp), placeholder = { Text("यहाँ अपनी कहानी या पूरी स्क्रिप्ट लिखें…") })
             Spacer(Modifier.height(14.dp))
+            Text("मुख्य किरदार और उनका रूप", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(value = characterNotes, onValueChange = { characterNotes = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("किरदारों के नाम, चेहरा/कपड़े की reference जानकारी…") })
+            Spacer(Modifier.height(14.dp))
+            Text("लोकेशन और visual continuity", fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(value = visualNotes, onValueChange = { visualNotes = it }, modifier = Modifier.fillMaxWidth(), placeholder = { Text("घर, सड़क, मौसम, समय, कैमरा और दृश्य शैली…") })
+            Spacer(Modifier.height(14.dp))
             Text("फिल्म अवधि: 20 मिनट", fontWeight = FontWeight.Bold)
             Text("लक्ष्य: 2 घंटे • खर्च: ₹0 • लाइव-एक्शन", color = Color(0xFF475467))
             Spacer(Modifier.height(18.dp))
@@ -73,7 +81,7 @@ fun FilmStudioScreen() {
                     status = "Backend से संपर्क हो रहा है…"
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
-                            val json = JSONObject().put("title", title).put("script", script).put("target_minutes", 20).put("style", "live_action")
+                            val json = JSONObject().put("title", title).put("script", script).put("target_minutes", 20).put("style", "live_action").put("character_notes", characterNotes).put("visual_notes", visualNotes)
                             val req = Request.Builder().url(backend.trimEnd('/') + "/v1/jobs")
                                 .post(json.toString().toRequestBody("application/json".toMediaType())).build()
                             http.newCall(req).execute().use { response ->
