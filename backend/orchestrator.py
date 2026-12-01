@@ -48,36 +48,36 @@ async def _call_worker(
     url = worker["endpoint"].rstrip("/") + "/v1/execute"
     last_error = "worker did not return a result"
     try:
-      for attempt in range(1, MAX_ATTEMPTS + 1):
-        try:
-            response = await client.post(
-                url,
-                json={
-                    "protocol": "bharat-film-worker-v1",
-                    "job_id": job["job_id"],
-                    "project": {
-                        "title": job["title"],
-                        "target_minutes": job["target_minutes"],
-                        "language": job["language"],
-                        "style": job["style"],
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            try:
+                response = await client.post(
+                    url,
+                    json={
+                        "protocol": "bharat-film-worker-v1",
+                        "job_id": job["job_id"],
+                        "project": {
+                            "title": job["title"],
+                            "target_minutes": job["target_minutes"],
+                            "language": job["language"],
+                            "style": job["style"],
+                        },
+                        **payload,
                     },
-                    **payload,
-                },
-                headers={"X-Bharat-Job-ID": job["job_id"]},
-            )
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict) or data.get("ok") is False:
-                raise RuntimeError(str(data.get("error", "invalid worker response")))
-            return {"worker": worker_name, "attempt": attempt, "result": data}
-        except (httpx.HTTPError, ValueError, RuntimeError) as exc:
-            last_error = str(exc)
-            if attempt < MAX_ATTEMPTS:
-                await asyncio.sleep(min(2 ** (attempt - 1), 8))
-      raise RuntimeError(f"{worker_name}: {last_error}")
+                    headers={"X-Bharat-Job-ID": job["job_id"]},
+                )
+                response.raise_for_status()
+                data = response.json()
+                if not isinstance(data, dict) or data.get("ok") is False:
+                    raise RuntimeError(str(data.get("error", "invalid worker response")))
+                return {"worker": worker_name, "attempt": attempt, "result": data}
+            except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+                last_error = str(exc)
+                if attempt < MAX_ATTEMPTS:
+                    await asyncio.sleep(min(2 ** (attempt - 1), 8))
+        raise RuntimeError(f"{worker_name}: {last_error}")
     finally:
-      async with WORKER_LOCK:
-        WORKER_ACTIVE[worker_name] = max(0, WORKER_ACTIVE.get(worker_name, 1) - 1)
+        async with WORKER_LOCK:
+            WORKER_ACTIVE[worker_name] = max(0, WORKER_ACTIVE.get(worker_name, 1) - 1)
 
 
 async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
