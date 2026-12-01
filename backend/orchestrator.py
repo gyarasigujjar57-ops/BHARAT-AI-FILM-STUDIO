@@ -33,7 +33,7 @@ async def _call_worker(client: httpx.AsyncClient, job: dict, workers: dict[str, 
     url = worker["endpoint"].rstrip("/") + "/v1/execute"
     last_error = "worker did not return a result"
     try:
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        attempt_limit = 1 if capability == "full_film" else MAX_ATTEMPTS\n        for attempt in range(1, attempt_limit + 1):
             try:
                 response = await client.post(
                     url,
@@ -53,7 +53,7 @@ async def _call_worker(client: httpx.AsyncClient, job: dict, workers: dict[str, 
                 return {"worker": worker_name, "attempt": attempt, "result": data}
             except (httpx.HTTPError, ValueError, RuntimeError) as exc:
                 last_error = str(exc)
-                if attempt < MAX_ATTEMPTS:
+                if attempt < attempt_limit:
                     await asyncio.sleep(min(2 ** (attempt - 1), 8))
         raise RuntimeError(f"{worker_name}: {last_error}")
     finally:
@@ -74,7 +74,7 @@ async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
         # Long-form local renders can take many hours; the local engine bridge
         # has its own bounded timeout and must not be cut off by the short
         # per-stage worker timeout used by distributed workers.
-        timeout_seconds = max(WORKER_TIMEOUT, 86400) if local_engine_mode else WORKER_TIMEOUT
+        timeout_seconds = max(WORKER_TIMEOUT, 90000) if local_engine_mode else WORKER_TIMEOUT
         timeout = httpx.Timeout(timeout_seconds, connect=20.0)
         limits = httpx.Limits(max_connections=MAX_SCENE_CONCURRENCY * 2)
         async with httpx.AsyncClient(timeout=timeout, limits=limits) as client:
