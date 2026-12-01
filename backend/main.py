@@ -5,9 +5,9 @@ compatible GPU workers; the API never marks a film complete without outputs.
 """
 from datetime import datetime, timezone
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, HTTPException
 from pydantic import BaseModel, Field
-from production_pipeline import make_pipeline, worker_coverage
+from production_pipeline import make_pipeline, worker_coverage\nfrom orchestrator import run_job
 
 app = FastAPI(title="BHARAT AI FILM STUDIO", version="0.2.0")
 JOBS: dict[str, dict] = {}
@@ -56,7 +56,7 @@ def register_worker(payload: dict):
     return {"registered": True, "name": name, "capabilities": WORKERS[name]["capabilities"]}
 
 @app.post("/v1/jobs", status_code=202)
-def create_job(request: JobRequest):
+def create_job(request: JobRequest, background_tasks: BackgroundTasks):
     job_id = str(uuid4())
     pipeline = make_pipeline(request.target_minutes)
     coverage = worker_coverage(WORKERS)
@@ -77,7 +77,7 @@ def create_job(request: JobRequest):
         "pipeline": pipeline,
         "worker_coverage": coverage,
     }
-    return {k: v for k, v in JOBS[job_id].items() if k != "script"}
+    if ready:\n        background_tasks.add_task(run_job, job_id, JOBS, WORKERS)\n    return {k: v for k, v in JOBS[job_id].items() if k not in ("script", "character_notes", "visual_notes")}
 
 @app.get("/v1/jobs/{job_id}")
 def get_job(job_id: str):
