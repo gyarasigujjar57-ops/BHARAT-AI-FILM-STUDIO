@@ -25,7 +25,7 @@ A worker registers with `POST /v1/workers/register`:
 }
 ```
 
-The endpoint must implement `POST /v1/execute`. Requests include `protocol=bharat-film-worker-v1`, `job_id`, `project`, `stage`, and stage inputs. Return JSON such as:
+Set WORKER_REGISTRATION_TOKEN on the main API and send it as X-Worker-Registration-Token when registering a worker. The endpoint must implement `POST /v1/execute`. Requests include `protocol=bharat-film-worker-v1`, `job_id`, `project`, `stage`, and stage inputs. Return JSON such as:
 
 ```json
 {"ok": true, "asset_url": "https://files.example.net/scene-001.mp4", "metadata": {}}
