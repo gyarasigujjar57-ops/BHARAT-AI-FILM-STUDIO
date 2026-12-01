@@ -10,12 +10,14 @@ import asyncio
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlencode
 from typing import Any
 
 import httpx
 from fastapi import FastAPI, HTTPException
 
 COMFYUI_URL = os.getenv("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+COMFYUI_PUBLIC_URL = os.getenv("COMFYUI_PUBLIC_URL", "").rstrip("/")
 WORKFLOW_DIR = Path(os.getenv("BHARAT_WORKFLOW_DIR", "./workflows"))
 CAPABILITY_FILES = json.loads(os.getenv("BHARAT_CAPABILITY_WORKFLOWS", "{}"))
 WORKER_NAME = os.getenv("BHARAT_WORKER_NAME", "comfyui-gpu-worker")
@@ -111,14 +113,36 @@ async def execute(payload: dict):
                     if status.get("status_str") == "error":
                         raise RuntimeError("ComfyUI workflow failed; inspect ComfyUI server logs")
                     if status.get("completed") or status.get("status_str") == "success":
-                        return {
+                        outputs = history.get("outputs", {})
+                        media_url = None
+                        if COMFYUI_PUBLIC_URL:
+                            for media_key in ("videos", "gifs", "images"):
+                                found = None
+                                for node_output in outputs.values():
+                                    files = node_output.get(media_key, []) if isinstance(node_output, dict) else []
+                                    if files:
+                                        found = files[0]
+                                        break
+                                if found:
+                                    query = urlencode({
+                                        "filename": found.get("filename", ""),
+                                        "subfolder": found.get("subfolder", ""),
+                                        "type": found.get("type", "output"),
+                                    })
+                                    media_url = f"{COMFYUI_PUBLIC_URL}/view?{query}"
+                                    break
+                        result = {
                             "ok": True,
                             "worker": WORKER_NAME,
                             "stage": stage,
                             "prompt_id": prompt_id,
-                            "comfyui_outputs": history.get("outputs", {}),
-                            "note": "ComfyUI task finished. Final video hosting/export URL must be supplied by the editor/export worker.",
+                            "comfyui_outputs": outputs,
                         }
+                        if media_url:
+                            result["asset_url"] = media_url
+                            if stage == "final_export" and media_key == "videos":
+                                result["artifact_url"] = media_url
+                        return result
             raise TimeoutError(f"ComfyUI task timed out after {MAX_WAIT_SECONDS} seconds")
         except (httpx.HTTPError, ValueError, RuntimeError, TimeoutError) as exc:
             raise HTTPException(502, str(exc))
