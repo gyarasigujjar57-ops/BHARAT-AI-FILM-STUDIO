@@ -6,6 +6,8 @@ on:
     paths:
       - 'app/**'
       - 'backend/**'
+      - 'vendor/**'
+      - '.gitmodules'
       - 'README.md'
       - '*.gradle.kts'
       - 'gradle.properties'
@@ -17,6 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -31,6 +35,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
