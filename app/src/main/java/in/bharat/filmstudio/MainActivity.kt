@@ -1,6 +1,8 @@
 package com.bharat.filmstudio
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -10,6 +12,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +49,9 @@ fun FilmStudioScreen() {
     var status by remember { mutableStateOf("Backend address सेट करें।") }
     var busy by remember { mutableStateOf(false) }
     var jobId by remember { mutableStateOf("") }
+    var progress by remember { mutableIntStateOf(0) }
+    var videoUrl by remember { mutableStateOf("") }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     MaterialTheme(colorScheme = lightColorScheme(
@@ -93,6 +99,8 @@ fun FilmStudioScreen() {
                     }
                     result.onSuccess {
                         jobId = it.optString("job_id")
+                        progress = it.optInt("progress", 0)
+                        videoUrl = it.optString("video_url")
                         status = it.optString("message", "Job submit ho gaya.").ifBlank { "Job submit ho gaya." }
                     }.onFailure { status = "Submit nahi hua: ${it.message}" }
                     busy = false
@@ -106,6 +114,13 @@ fun FilmStudioScreen() {
                     Text("Production स्थिति", fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
                     Text(status)
+                    Text("प्रगति: $progress%")
+                    if (videoUrl.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))) }) {
+                            Text("तैयार फिल्म खोलें")
+                        }
+                    }
                     if (jobId.isNotBlank()) {
                 Text("Job ID: $jobId", color = Color(0xFF173B68))
                 Spacer(Modifier.height(8.dp))
@@ -123,6 +138,8 @@ fun FilmStudioScreen() {
                             }
                         }
                         result.onSuccess {
+                            progress = it.optInt("progress", progress)
+                            videoUrl = it.optString("video_url", videoUrl)
                             status = it.optString("status") + " • " + it.optString("message")
                         }.onFailure { status = "Status nahi mila: ${it.message}" }
                         busy = false
