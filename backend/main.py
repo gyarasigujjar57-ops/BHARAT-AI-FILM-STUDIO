@@ -44,12 +44,14 @@ def capabilities():
 
 @app.post("/v1/workers/register")
 def register_worker(payload: dict, x_worker_registration_token: str = Header(default="")):
-    expected_token = os.getenv("WORKER_REGISTRATION_TOKEN", "")\n    if not expected_token or not hmac.compare_digest(x_worker_registration_token, expected_token):\n        raise HTTPException(401, "Valid worker registration token required")\n    name = str(payload.get("name", "")).strip()
+    expected_token = os.getenv("WORKER_REGISTRATION_TOKEN", "")
+    if not expected_token or not hmac.compare_digest(x_worker_registration_token, expected_token):\n        raise HTTPException(401, "Valid worker registration token required")\n    name = str(payload.get("name", "")).strip()
     endpoint = str(payload.get("endpoint", "")).strip()
     capabilities = payload.get("capabilities", [])
     if not name or not endpoint.startswith("https://"):
         raise HTTPException(400, "Worker name and HTTPS endpoint are required")
-    allowed = {"director", "continuity", "image", "video", "audio", "lipsync", "editor", "quality"}\n    if not isinstance(capabilities, list) or not capabilities or not all(isinstance(x, str) and x in allowed for x in capabilities):
+    allowed = {"director", "continuity", "image", "video", "audio", "lipsync", "editor", "quality"}
+    if not isinstance(capabilities, list) or not capabilities or not all(isinstance(x, str) and x in allowed for x in capabilities):
         raise HTTPException(400, "Worker capabilities must be a non-empty string array")
     WORKERS[name] = {
         "endpoint": endpoint,
