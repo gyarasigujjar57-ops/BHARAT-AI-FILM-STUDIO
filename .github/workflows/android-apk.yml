@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
     paths:
-      - 'app/**'\n      - 'backend/**'\n      - 'README.md'
+      - 'app/**'
+      - 'backend/**'
+      - 'README.md'
       - '*.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/android-apk.yml'
