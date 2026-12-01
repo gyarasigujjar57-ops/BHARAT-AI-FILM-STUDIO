@@ -36,19 +36,25 @@ def _replace(value: Any, replacements: dict[str, str]) -> Any:
     return value
 
 
-STAGE_CAPABILITY = {\n    "script_analysis": "director", "scene_breakdown": "director",\n    "continuity_bible": "continuity", "keyframes": "image",\n    "video_generation": "video", "dialogue_audio": "audio",\n    "lip_sync": "lipsync", "sound_design": "audio",\n    "assembly": "editor", "quality_check": "quality", "final_export": "editor",\n}\n\ndef _prompt_text(payload: dict) -> str:
+STAGE_CAPABILITY = {
+    "script_analysis": "director", "scene_breakdown": "director",
+    "continuity_bible": "continuity", "keyframes": "image",
+    "video_generation": "video", "dialogue_audio": "audio",
+    "lip_sync": "lipsync", "sound_design": "audio",
+    "assembly": "editor", "quality_check": "quality", "final_export": "editor",
+}
+
+\ndef _prompt_text(payload: dict) -> str:
     scene = payload.get("scene", {})
-    if isinstance(scene, dict):
-        scene_text = json.dumps(scene, ensure_ascii=False)
-    else:
-        scene_text = str(scene)
-    return "\n".join([
+    return chr(10).join([
         str(payload.get("script", "")),
         str(payload.get("character_notes", "")),
         str(payload.get("visual_notes", "")),
-        scene_text,
+        json.dumps(scene, ensure_ascii=False),
+        json.dumps(payload.get("previous_outputs", {}), ensure_ascii=False),
+        json.dumps(payload.get("continuity_bible", {}), ensure_ascii=False),
+        json.dumps(payload.get("reference_frames", {}), ensure_ascii=False),
     ]).strip()
-
 
 @app.get("/health")
 async def health():
