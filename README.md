@@ -1,18 +1,25 @@
 # BHARAT AI FILM STUDIO
 
-An Android-first control app and backend starter for orchestrating an AI live-action film workflow.
+**एक Android APK, एक ऐप, एक integrated production workflow.** यूज़र को अलग-अलग AI apps या अलग-अलग APK चलाने की जरूरत नहीं होगी। Android app एक ही project/job बनाएगा और backend उसी job के अंदर पूरी production pipeline coordinate करेगा।
 
-## Current repository status
+## Integrated production pipeline
 
-This is the first source-code scaffold, not a finished AI movie generator. It contains:
-- Android Kotlin + Jetpack Compose starter app.
-- FastAPI backend with health, capability, job submission and job status endpoints.
-- GitHub Actions workflow that builds a debug APK and uploads it as an artifact.
-- An explicit worker-registration boundary for future GPU providers.
+1. Script analysis and scene breakdown
+2. Character/location continuity bible
+3. Reference frames and keyframes
+4. Live-action video scene generation
+5. Dialogue and voice generation
+6. Lip-sync
+7. Music and sound design
+8. Editing and assembly
+9. Quality checks and retries (worker implementation pending)
+10. Final export
+
+Backend planning graph and API are connected. Android UI now accepts script, character notes and visual-continuity notes, then submits one production job.
 
 ## Build APK
 
-Open the repository's **Actions** tab and run **Build Android APK**, or push a change to the Android source. When the workflow succeeds, download the `bharat-ai-film-studio-debug-apk` artifact from that workflow run.
+Open the repository's **Actions** tab. When **Build Android APK** succeeds, download the `bharat-ai-film-studio-debug-apk` artifact from that run.
 
 ## Backend
 
@@ -24,21 +31,16 @@ pip install -r requirements.txt
 uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-The API is documented at `/docs`. Deploy behind HTTPS before using it from the Android app.
+API docs are available at `/docs`. Deploy behind HTTPS before connecting the Android app.
 
-## Important limitations
+## Honest implementation status
 
-No free GPU provider is bundled or guaranteed. No video model is currently wired to the job queue. Until a real GPU worker adapter is deployed and registered, submitted jobs are saved with `waiting_for_gpu_worker`; no film is generated. The Android screen currently accepts a script and submits it to the backend. It is not yet a finished production app.
+- **Integrated app/job design:** present in this repository.
+- **Pipeline orchestration graph:** present; exposes all major production stages as one job.
+- **Actual AI video/audio generation:** not connected yet. A GPU worker must implement the worker contract and provide licensed model weights.
+- **Parallel scene execution, real retries, persistent storage, user accounts, downloadable finished film:** not yet implemented.
+- **Free GPU availability:** not guaranteed by GitHub or public APIs.
 
-The requested 20-minute live-action film in two hours at zero cost is a performance target, not a verified capability. Public GitHub source code does not provide GPU compute.
+The requested 20-minute film in two hours for ₹0 remains a target, not a verified capability. A single APK does not mean all model weights and GPU compute can run inside an ordinary Android phone. The app can stay unified while backend workers run the heavy models.
 
-## Planned integration points
-
-- Scene planner and continuity bible.
-- GPU worker adapters for licensed Wan / LTX workflows.
-- Parallel scene queue, retry and checkpointing.
-- Dialogue, TTS, lip-sync, subtitles and sound design.
-- FFmpeg assembly, QC and final export.
-- Persistent job storage, authentication, notifications and project history.
-
-Review every model, checkpoint, dataset and dependency license before public or commercial deployment.
+Review model, checkpoint, dataset and dependency licenses before public or commercial deployment.
