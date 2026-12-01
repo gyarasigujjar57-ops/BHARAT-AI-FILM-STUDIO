@@ -45,7 +45,9 @@ def capabilities():
 @app.post("/v1/workers/register")
 def register_worker(payload: dict, x_worker_registration_token: str = Header(default="")):
     expected_token = os.getenv("WORKER_REGISTRATION_TOKEN", "")
-    if not expected_token or not hmac.compare_digest(x_worker_registration_token, expected_token):\n        raise HTTPException(401, "Valid worker registration token required")\n    name = str(payload.get("name", "")).strip()
+    if not expected_token or not hmac.compare_digest(x_worker_registration_token, expected_token):
+        raise HTTPException(401, "Valid worker registration token required")
+    name = str(payload.get("name", "")).strip()
     endpoint = str(payload.get("endpoint", "")).strip()
     capabilities = payload.get("capabilities", [])
     if not name or not endpoint.startswith("https://"):
