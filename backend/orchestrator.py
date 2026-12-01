@@ -131,9 +131,14 @@ async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
                 job["progress"] = int(((index + 1) / len(stages)) * 100)
                 job["updated_at"] = _now()
 
+        final_output = outputs.get("final_export", {})
+        final_url = final_output.get("video_url") or final_output.get("artifact_url")
+        if not isinstance(final_url, str) or not final_url.startswith(("https://", "http://")):
+            raise RuntimeError("सभी stages चले, लेकिन editor worker ने final video_url या artifact_url नहीं दिया; job को completed नहीं माना गया।")
         job["status"] = "completed"
         job["progress"] = 100
-        job["message"] = "फिल्म प्रोडक्शन pipeline पूरी हुई।"
+        job["message"] = "फिल्म export उपलब्ध है।"
+        job["video_url"] = final_url
         job["outputs"] = outputs
         job["completed_at"] = _now()
     except Exception as exc:
