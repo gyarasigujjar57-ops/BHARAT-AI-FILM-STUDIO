@@ -101,9 +101,9 @@ async def execute(payload: dict):
                 history = history_response.json().get(prompt_id)
                 if history:
                     status = history.get("status", {})
-                    if status.get("status_str") == "error" or status.get("completed") is False and status.get("messages", []):
+                    if status.get("status_str") == "error":
                         raise RuntimeError("ComfyUI workflow failed; inspect ComfyUI server logs")
-                    if status.get("completed") or history.get("outputs"):
+                    if status.get("completed") or status.get("status_str") == "success":
                         return {
                             "ok": True,
                             "worker": WORKER_NAME,
