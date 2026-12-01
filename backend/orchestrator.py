@@ -1,11 +1,9 @@
 """Async orchestration for integrated film jobs and GPU workers."""
 from __future__ import annotations
-
 import asyncio
 import os
 from datetime import datetime, timezone
 from typing import Any
-
 import httpx
 
 MAX_SCENE_CONCURRENCY = max(1, int(os.getenv("MAX_SCENE_CONCURRENCY", "4")))
@@ -42,12 +40,8 @@ async def _call_worker(client: httpx.AsyncClient, job: dict, workers: dict[str, 
                     json={
                         "protocol": "bharat-film-worker-v1",
                         "job_id": job["job_id"],
-                        "project": {
-                            "title": job["title"],
-                            "target_minutes": job["target_minutes"],
-                            "language": job["language"],
-                            "style": job["style"],
-                        },
+                        "project": {"title": job["title"], "target_minutes": job["target_minutes"],
+                                    "language": job["language"], "style": job["style"]},
                         **payload,
                     },
                     headers={"X-Bharat-Job-ID": job["job_id"]},
@@ -76,19 +70,22 @@ async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
     outputs: dict[str, Any] = {}
     stages = job["pipeline"]["stages"]
     try:
-        timeout = httpx.Timeout(WORKER_TIMEOUT, connect=20.0)
+        local_engine_mode = any("full_film" in w.get("capabilities", []) for w in workers.values())
+        # Long-form local renders can take many hours; the local engine bridge
+        # has its own bounded timeout and must not be cut off by the short
+        # per-stage worker timeout used by distributed workers.
+        timeout_seconds = max(WORKER_TIMEOUT, 86400) if local_engine_mode else WORKER_TIMEOUT
+        timeout = httpx.Timeout(timeout_seconds, connect=20.0)
         limits = httpx.Limits(max_connections=MAX_SCENE_CONCURRENCY * 2)
         async with httpx.AsyncClient(timeout=timeout, limits=limits) as client:
-            # Preferred path: one local no-key engine handles its own full pipeline.
-            if any("full_film" in w.get("capabilities", []) for w in workers.values()):
+            if local_engine_mode:
                 for stage in stages:
                     stage["status"] = "running"
                     stage["message"] = "Local AI Video Studio पूरी फिल्म बना रहा है।"
                 response = await _call_worker(
                     client, job, workers, "full_film",
                     {"stage": "full_film", "script": job["script"],
-                     "character_notes": job["character_notes"],
-                     "visual_notes": job["visual_notes"]},
+                     "character_notes": job["character_notes"], "visual_notes": job["visual_notes"]},
                 )
                 result = response["result"]
                 final_url = result.get("video_url") or result.get("artifact_url")
@@ -101,8 +98,7 @@ async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
                     stage["message"] = "Local engine में पूरा"
             else:
                 for index, stage in enumerate(stages):
-                    key = stage["key"]
-                    capability = stage["worker_type"]
+                    key, capability = stage["key"], stage["worker_type"]
                     stage["status"] = "running"
                     stage["message"] = "Worker काम कर रहा है।"
                     job["message"] = stage["label"] + " चल रहा है।"
@@ -113,52 +109,37 @@ async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
                         semaphore = asyncio.Semaphore(MAX_SCENE_CONCURRENCY)
                         async def render_one(scene: dict, scene_index: int) -> dict:
                             async with semaphore:
-                                return await _call_worker(
-                                    client, job, workers, capability,
+                                return await _call_worker(client, job, workers, capability,
                                     {"stage": key, "scene_index": scene_index, "scene": scene,
                                      "continuity_bible": outputs.get("continuity_bible", {}),
-                                     "reference_frames": outputs.get("keyframes", {})},
-                                )
+                                     "reference_frames": outputs.get("keyframes", {})})
                         rendered = await asyncio.gather(
                             *(render_one(scene, i) for i, scene in enumerate(scenes)),
-                            return_exceptions=True,
-                        )
+                            return_exceptions=True)
                         failures = [str(x) for x in rendered if isinstance(x, Exception)]
                         if failures:
                             raise RuntimeError(f"{len(failures)} scene(s) failed; first error: {failures[0]}")
                         outputs[key] = {"scene_results": rendered, "scene_count": len(rendered)}
                     else:
-                        response = await _call_worker(
-                            client, job, workers, capability,
+                        response = await _call_worker(client, job, workers, capability,
                             {"stage": key, "script": job["script"],
-                             "character_notes": job["character_notes"],
-                             "visual_notes": job["visual_notes"],
-                             "previous_outputs": outputs},
-                        )
+                             "character_notes": job["character_notes"], "visual_notes": job["visual_notes"],
+                             "previous_outputs": outputs})
                         outputs[key] = response["result"]
-                    stage["status"] = "completed"
-                    stage["progress"] = 100
-                    stage["message"] = "पूरा"
+                    stage["status"], stage["progress"], stage["message"] = "completed", 100, "पूरा"
                     job["progress"] = int(((index + 1) / len(stages)) * 100)
                     job["updated_at"] = _now()
-
         final_output = outputs.get("full_film", outputs.get("final_export", {}))
         final_url = final_output.get("video_url") or final_output.get("artifact_url")
         if not isinstance(final_url, str) or not final_url.startswith("https://"):
             raise RuntimeError("Editor worker ने final HTTPS video_url या artifact_url नहीं दिया।")
-        job["status"] = "completed"
-        job["progress"] = 100
-        job["message"] = "फिल्म export उपलब्ध है।"
-        job["video_url"] = final_url
-        job["outputs"] = outputs
-        job["completed_at"] = _now()
+        job["status"], job["progress"] = "completed", 100
+        job["message"], job["video_url"] = "फिल्म export उपलब्ध है।", final_url
+        job["outputs"], job["completed_at"] = outputs, _now()
     except Exception as exc:
         for stage in stages:
             if stage["status"] == "running":
-                stage["status"] = "failed"
-                stage["message"] = str(exc)[:500]
+                stage["status"], stage["message"] = "failed", str(exc)[:500]
                 break
-        job["status"] = "failed"
-        job["message"] = str(exc)[:1000]
-        job["error"] = str(exc)[:1000]
-        job["updated_at"] = _now()
+        job["status"], job["message"] = "failed", str(exc)[:1000]
+        job["error"], job["updated_at"] = str(exc)[:1000], _now()
