@@ -36,7 +36,7 @@ def _replace(value: Any, replacements: dict[str, str]) -> Any:
     return value
 
 
-def _prompt_text(payload: dict) -> str:
+STAGE_CAPABILITY = {\n    "script_analysis": "director", "scene_breakdown": "director",\n    "continuity_bible": "continuity", "keyframes": "image",\n    "video_generation": "video", "dialogue_audio": "audio",\n    "lip_sync": "lipsync", "sound_design": "audio",\n    "assembly": "editor", "quality_check": "quality", "final_export": "editor",\n}\n\ndef _prompt_text(payload: dict) -> str:
     scene = payload.get("scene", {})
     if isinstance(scene, dict):
         scene_text = json.dumps(scene, ensure_ascii=False)
@@ -57,7 +57,7 @@ async def health():
 
 @app.get("/capabilities")
 async def capabilities():
-    return {"worker": WORKER_NAME, "capabilities": sorted(CAPABILITY_FILES.keys())}
+    return {"worker": WORKER_NAME, "capabilities": sorted({STAGE_CAPABILITY[s] for s in CAPABILITY_FILES if s in STAGE_CAPABILITY}), "configured_stages": sorted(CAPABILITY_FILES.keys())}
 
 
 @app.post("/v1/execute")
