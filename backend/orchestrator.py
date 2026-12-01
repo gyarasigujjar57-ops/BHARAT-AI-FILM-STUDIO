@@ -16,18 +16,22 @@ import httpx
 MAX_SCENE_CONCURRENCY = max(1, int(os.getenv("MAX_SCENE_CONCURRENCY", "4")))
 WORKER_TIMEOUT = float(os.getenv("WORKER_TIMEOUT_SECONDS", "900"))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "3")))
+WORKER_ACTIVE: dict[str, int] = {}
+WORKER_LOCK = asyncio.Lock()
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def _worker_for(workers: dict[str, dict], capability: str) -> tuple[str, dict] | None:
-    candidates = [
-        (name, worker) for name, worker in workers.items()
-        if capability in worker.get("capabilities", [])
-    ]
-    return candidates[0] if candidates else None
+async def _worker_for(workers: dict[str, dict], capability: str) -> tuple[str, dict] | None:
+    candidates = [(name, worker) for name, worker in workers.items() if capability in worker.get("capabilities", [])]
+    if not candidates:
+        return None
+    async with WORKER_LOCK:
+        name, worker = min(candidates, key=lambda item: WORKER_ACTIVE.get(item[0], 0))
+        WORKER_ACTIVE[name] = WORKER_ACTIVE.get(name, 0) + 1
+    return name, worker
 
 
 async def _call_worker(
@@ -37,13 +41,14 @@ async def _call_worker(
     capability: str,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    selected = _worker_for(workers, capability)
+    selected = await _worker_for(workers, capability)
     if selected is None:
         raise RuntimeError(f"No worker registered for capability: {capability}")
     worker_name, worker = selected
     url = worker["endpoint"].rstrip("/") + "/v1/execute"
     last_error = "worker did not return a result"
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    try:
+      for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             response = await client.post(
                 url,
@@ -69,7 +74,10 @@ async def _call_worker(
             last_error = str(exc)
             if attempt < MAX_ATTEMPTS:
                 await asyncio.sleep(min(2 ** (attempt - 1), 8))
-    raise RuntimeError(f"{worker_name}: {last_error}")
+      raise RuntimeError(f"{worker_name}: {last_error}")
+    finally:
+      async with WORKER_LOCK:
+        WORKER_ACTIVE[worker_name] = max(0, WORKER_ACTIVE.get(worker_name, 1) - 1)
 
 
 async def run_job(job_id: str, jobs: dict, workers: dict) -> None:
