@@ -4,8 +4,10 @@ One project/job controls the full pipeline. Actual media generation requires
 compatible GPU workers; the API never marks a film complete without outputs.
 """
 from datetime import datetime, timezone
+import hmac
+import os
 from uuid import uuid4
-from fastapi import BackgroundTasks, FastAPI, HTTPException
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from production_pipeline import make_pipeline, worker_coverage
 from orchestrator import run_job
@@ -41,13 +43,13 @@ def capabilities():
     }
 
 @app.post("/v1/workers/register")
-def register_worker(payload: dict):
-    name = str(payload.get("name", "")).strip()
+def register_worker(payload: dict, x_worker_registration_token: str = Header(default="")):
+    expected_token = os.getenv("WORKER_REGISTRATION_TOKEN", "")\n    if not expected_token or not hmac.compare_digest(x_worker_registration_token, expected_token):\n        raise HTTPException(401, "Valid worker registration token required")\n    name = str(payload.get("name", "")).strip()
     endpoint = str(payload.get("endpoint", "")).strip()
     capabilities = payload.get("capabilities", [])
     if not name or not endpoint.startswith("https://"):
         raise HTTPException(400, "Worker name and HTTPS endpoint are required")
-    if not isinstance(capabilities, list) or not capabilities or not all(isinstance(x, str) for x in capabilities):
+    allowed = {"director", "continuity", "image", "video", "audio", "lipsync", "editor", "quality"}\n    if not isinstance(capabilities, list) or not capabilities or not all(isinstance(x, str) and x in allowed for x in capabilities):
         raise HTTPException(400, "Worker capabilities must be a non-empty string array")
     WORKERS[name] = {
         "endpoint": endpoint,
